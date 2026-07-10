@@ -1,15 +1,46 @@
 classDiagram
-    %% Replace the placeholders below with your actual classes, attributes, methods, and relationships.
-    %% Keep this file updated so it matches your final implementation.
-
-    class ClassName {
-        +type attribute
-        +method() returnType
+    class Owner {
+        -string name
+        -dict preferences
+        -List~Pet~ pets
+        +add_pet(pet) void
+        +get_pets() List~Pet~
     }
 
-    class AnotherClass {
-        +type attribute
-        +method() returnType
+    class Pet {
+        -string name
+        -string species
+        -int age
+        -string notes
+        -List~Task~ tasks
+        +add_task(task) void
+        +edit_task(task_id, updates) void
+        +remove_task(task_id) void
+        +get_tasks() List~Task~
     }
 
-    ClassName --> AnotherClass : relationship
+    class Task {
+        -string title
+        -string category
+        -int duration_minutes
+        -string priority
+        -string recurrence
+        -string fixed_time
+        -bool completed
+        +mark_complete() void
+        +conflicts_with(other_task) bool
+    }
+
+    class Scheduler {
+        -int available_minutes
+        -string start_time
+        +generate_plan(tasks, available_minutes, start_time) List
+        +sort_tasks(tasks) List~Task~
+        +filter_by_time(tasks, available_minutes) List~Task~
+        +explain_plan(plan) string
+    }
+
+    Owner "1" --> "*" Pet : owns
+    Pet "1" --> "*" Task : has
+    Scheduler ..> Pet : reads
+    Scheduler ..> Task : schedules
