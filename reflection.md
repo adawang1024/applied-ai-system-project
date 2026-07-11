@@ -12,8 +12,14 @@ Based on the scenario in the README, PawPal+ needs to support three core actions
 
 **a. Initial design**
 
-- Briefly describe your initial UML design.
-- What classes did you include, and what responsibilities did you assign to each?
+My initial UML design settled on four classes, each with a single clear responsibility:
+
+- **Owner** holds the pet owner's basic info (`name`, `preferences`) and the list of `Pet` objects they're responsible for. Its job is just to group pets under an owner and expose them via `add_pet()` / `get_pets()` — it doesn't know anything about tasks or scheduling.
+- **Pet** holds the pet's identity (`name`, `species`, `age`, `notes`) and owns its own list of `Task` objects. It's responsible for managing that task list (`add_task()`, `edit_task()`, `remove_task()`, `get_tasks()`), but it doesn't decide *when* those tasks happen — that's not its job.
+- **Task** represents a single unit of pet care (a walk, feeding, meds, grooming, enrichment). It holds the details needed to schedule it — `duration_minutes`, `priority`, `recurrence`, an optional `fixed_time` for tasks anchored to a specific clock time, and a `completed` flag. Its only behaviors are about itself: `mark_complete()` and `conflicts_with(other_task)` (checking for a time overlap with another task).
+- **Scheduler** is the one class with real logic and no persistent data of its own beyond the day's constraints (`available_minutes`, `start_time`). It takes a pet's tasks plus those constraints and is responsible for producing the day's plan: `sort_tasks()` (by priority/duration), `filter_by_time()` (drop what doesn't fit), `generate_plan()` (build the ordered schedule), and `explain_plan()` (produce the reasoning for why the plan looks the way it does).
+
+I deliberately kept the daily plan itself as the *output* of `Scheduler.generate_plan()` rather than a fifth class, to keep the design to four objects instead of introducing a separate `DailyPlan`/`ScheduledTask` class before I knew whether I'd actually need one.
 
 **b. Design changes**
 

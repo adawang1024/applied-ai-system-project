@@ -1,22 +1,38 @@
 from dataclasses import dataclass, field
-from typing import List, Optional
+from datetime import datetime, timedelta
+from typing import List, Optional, Tuple
+from uuid import uuid4
+
+PRIORITY_ORDER = {"high": 0, "medium": 1, "low": 2}
 
 
 @dataclass
 class Task:
-    title: str
+    description: str
     category: str
-    duration_minutes: int
+    time: int
     priority: str
-    recurrence: str = "one-time"
+    frequency: str = "one-time"
     fixed_time: Optional[str] = None
-    completed: bool = False
+    completion_status: bool = False
+    pet_name: Optional[str] = None
+    id: str = field(default_factory=lambda: str(uuid4()))
 
     def mark_complete(self) -> None:
-        pass
+        """Mark this task as completed."""
+        self.completion_status = True
 
     def conflicts_with(self, other_task: "Task") -> bool:
-        pass
+        """Check whether this task's fixed time window overlaps another's."""
+        if not self.fixed_time or not other_task.fixed_time:
+            return False
+
+        self_start = datetime.strptime(self.fixed_time, "%H:%M")
+        self_end = self_start + timedelta(minutes=self.time)
+        other_start = datetime.strptime(other_task.fixed_time, "%H:%M")
+        other_end = other_start + timedelta(minutes=other_task.time)
+
+        return self_start < other_end and other_start < self_end
 
 
 @dataclass
@@ -28,16 +44,25 @@ class Pet:
     tasks: List[Task] = field(default_factory=list)
 
     def add_task(self, task: Task) -> None:
-        pass
+        """Add a task to this pet's task list."""
+        task.pet_name = self.name
+        self.tasks.append(task)
 
-    def edit_task(self, task_id, updates) -> None:
-        pass
+    def edit_task(self, task_id: str, updates: dict) -> None:
+        """Apply attribute updates to the task matching task_id."""
+        task = next((t for t in self.tasks if t.id == task_id), None)
+        if task is None:
+            raise ValueError(f"No task found with id {task_id}")
+        for key, value in updates.items():
+            setattr(task, key, value)
 
-    def remove_task(self, task_id) -> None:
-        pass
+    def remove_task(self, task_id: str) -> None:
+        """Remove the task matching task_id from this pet's task list."""
+        self.tasks = [t for t in self.tasks if t.id != task_id]
 
     def get_tasks(self) -> List[Task]:
-        pass
+        """Return this pet's list of tasks."""
+        return self.tasks
 
 
 @dataclass
@@ -47,10 +72,19 @@ class Owner:
     pets: List[Pet] = field(default_factory=list)
 
     def add_pet(self, pet: Pet) -> None:
-        pass
+        """Add a pet to this owner's list of pets."""
+        self.pets.append(pet)
 
     def get_pets(self) -> List[Pet]:
-        pass
+        """Return this owner's list of pets."""
+        return self.pets
+
+    def get_all_tasks(self) -> List[Task]:
+        """Return every task across all of this owner's pets."""
+        tasks = []
+        for pet in self.pets:
+            tasks.extend(pet.get_tasks())
+        return tasks
 
 
 class Scheduler:
@@ -58,14 +92,68 @@ class Scheduler:
         self.available_minutes = available_minutes
         self.start_time = start_time
 
-    def generate_plan(self, tasks: List[Task], available_minutes: int, start_time: str):
-        pass
-
     def sort_tasks(self, tasks: List[Task]) -> List[Task]:
-        pass
+        """Sort tasks by priority, then by duration as a tiebreaker."""
+        return sorted(
+            tasks,
+            key=lambda t: (PRIORITY_ORDER.get(t.priority, len(PRIORITY_ORDER)), t.time),
+        )
 
-    def filter_by_time(self, tasks: List[Task], available_minutes: int) -> List[Task]:
-        pass
+    def filter_by_time(self, tasks: List[Task]) -> Tuple[List[Task], List[Task]]:
+        """Split tasks into those that fit in available_minutes and those that don't."""
+        selected = []
+        skipped = []
+        remaining = self.available_minutes
 
-    def explain_plan(self, plan) -> str:
-        pass
+        for task in tasks:
+            if task.time <= remaining:
+                selected.append(task)
+                remaining -= task.time
+            else:
+                skipped.append(task)
+
+        return selected, skipped
+
+    def generate_plan(self, tasks: List[Task]) -> dict:
+        """Build a scheduled/skipped plan for the day from a list of tasks."""
+        sorted_tasks = self.sort_tasks(tasks)
+        selected, skipped = self.filter_by_time(sorted_tasks)
+
+        plan = []
+        current_time = datetime.strptime(self.start_time, "%H:%M")
+
+        for task in selected:
+            start_time = (
+                datetime.strptime(task.fixed_time, "%H:%M") if task.fixed_time else current_time
+            )
+            end_time = start_time + timedelta(minutes=task.time)
+
+            plan.append(
+                {
+                    "task": task,
+                    "start": start_time.strftime("%H:%M"),
+                    "end": end_time.strftime("%H:%M"),
+                }
+            )
+            current_time = end_time
+
+        return {"scheduled": plan, "skipped": skipped}
+
+    def explain_plan(self, plan: dict) -> str:
+        """Render a plan dict into a human-readable schedule summary."""
+        lines = []
+        for entry in plan["scheduled"]:
+            task = entry["task"]
+            lines.append(
+                f"{entry['start']}-{entry['end']}: {task.description} "
+                f"(priority: {task.priority}, pet: {task.pet_name})"
+            )
+
+        if plan["skipped"]:
+            lines.append("Skipped due to time constraints:")
+            for task in plan["skipped"]:
+                lines.append(
+                    f"- {task.description} (priority: {task.priority}, {task.time} min)"
+                )
+
+        return "\n".join(lines)
