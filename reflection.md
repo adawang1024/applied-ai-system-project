@@ -44,15 +44,25 @@ I deliberately kept the daily plan itself as the *output* of `Scheduler.generate
 
 ## 3. AI Collaboration
 
-**a. How you used AI**
+**a. Which AI coding assistant features were most effective for building your scheduler?**
 
-- How did you use AI tools during this project (for example: design brainstorming, debugging, refactoring)?
-- What kinds of prompts or questions were most helpful?
+The tight edit-then-verify loop was the most valuable feature by far. Every time Claude Code changed `pawpal_system.py` or the test file, it immediately ran `pytest` and showed me the pass/fail output before claiming anything was done, so I never had to take "I fixed it" on faith. That loop is what let me work through the three real bugs I found (recurrence-date drift, string-based time sorting, and silently-shifted fixed-time conflicts): for each one, the assistant first wrote a test that pinned down the *current* behavior, I confirmed whether it was actually a bug worth fixing, and only then did we change the implementation and watch that same test flip from failing to passing.
 
-**b. Judgment and verification**
+The second most useful feature was using `pytest.mark.xfail` as a running "known issues" list instead of scattering comments through the code. It gave me a literal, executable checklist of exactly which behaviors were wrong and why, plus a signal (`XPASS`) that would fire automatically the moment a fix landed — more reliable than a comment that could silently go stale.
 
-- Describe one moment where you did not accept an AI suggestion as-is.
-- How did you evaluate or verify what the AI suggested?
+Third, having the assistant pause and ask before taking an action outside the codebase itself — e.g., before running `npx` to download `mermaid-cli` just to export a UML PNG — meant I stayed the one deciding what external side effects happened, rather than discovering afterward that something had been installed.
+
+**b. Give one example of an AI suggestion you rejected or modified to keep your system design clean.**
+
+When we first wrote a test for the "two fixed-time tasks overlap" scenario, the assumption baked into that test was that the *second* (overlapping) task should still show up in the schedule at its own original `fixed_time` — i.e., the eventual fix would just need to stop "shifting" it. Once I worked through a concrete example (a Walk fixed at 08:00–08:30 and a Groom fixed at 08:15), it became clear that expectation didn't actually make sense: you can't honor two literally overlapping fixed times in one schedule, so "keep its original time" wasn't a coherent fix at all. I rejected that framing, and we changed the design instead — a fixed task that conflicts with an earlier one now gets moved to the `skipped` list, and the test was rewritten to assert that outcome. That kept the scheduler's contract honest (a time slot is only ever promised to one task) instead of papering over the conflict with a display trick.
+
+**c. How did using separate chat sessions for different phases help you stay organized?**
+
+The initial class skeletons and UML draft came out of an earlier session focused purely on design, before any test-writing or bug-fixing conversation existed. Keeping that phase in its own session meant the core architecture (four classes, one responsibility each) got decided without the noise of implementation detail creeping in. Later, in a separate session focused on building out logic, writing tests, and fixing bugs, I could treat that original design as a stable reference rather than something actively being renegotiated mid-debug. And when it was time to sync the UML diagram back to the final implementation, I could hand the assistant just the diagram and the finished code and ask "what's out of date," instead of that comparison being buried somewhere inside a long implementation thread. Splitting phases this way kept each conversation's context matched to one job — design, or implementation, or reconciliation — instead of one giant thread where earlier assumptions and later corrections blur together.
+
+**d. Summarize what you learned about being the "lead architect" when collaborating with powerful AI tools.**
+
+The biggest thing I learned is that the assistant is extremely good at mechanically verifiable work — writing a test, running the suite, editing several files consistently, rendering a diagram — but it isn't the one who should decide what "correct" means. Every real judgment call in this project (is this actually a bug, should a conflicting task be skipped or shifted, should a warning be `st.warning` or `st.error`, is this test genuinely redundant or just superficially similar) stayed a question I had to answer, usually because the assistant explicitly asked rather than assuming. Being the lead architect meant staying the one who decided what the system *should* do, and using the AI to make each of those decisions cheap to verify and implement — not to make the decisions for me.
 
 ---
 
