@@ -225,4 +225,4 @@ Mochi's Tasks
 - Evening walk [pending]
 ```
 
-**Screenshot or video** *(optional)*: <!-- Insert a screenshot or link to a demo video here -->
+
