@@ -59,18 +59,32 @@ Skipped due to time constraints:
 ## 🧪 Testing PawPal+
 
 ```bash
-# Run the full test suite:
-pytest
-
-# Run with coverage:
-pytest --cov
+python -m pytest
 ```
+
+The suite (`tests/test_pawpal.py`) covers:
+
+- **Task creation** — adding a task attaches it to the right pet.
+- **Recurring tasks** — `mark_complete()` returns `None` for one-time/unrecognized frequencies but marks them done; for `"daily"`/`"weekly"` it returns a fresh next-occurrence `Task` with the correct `due_date`, including the late-completion case where the next date is computed from the task's own prior `due_date` rather than today. Also covers `Pet.complete_task()` auto-appending (or not appending, for one-time tasks) the next occurrence.
+- **Sorting** — `sort_tasks()` orders by priority then duration, with unknown priorities sorting last; `sort_by_time()` orders fixed-time tasks chronologically, including unpadded hour formats (`"9:00"`).
+- **Conflict detection** — `conflicts_with()` boundary behavior (back-to-back vs. overlapping), `check_conflicts()` flagging duplicate fixed times, and graceful (non-crashing) handling of a malformed `fixed_time` value.
+- **Scheduling** — `filter_by_time()` greedy budget selection, `generate_plan()` not starting a fixed task before the scheduler's `start_time`, skipping a fixed task that conflicts with an earlier one instead of silently shifting it, and a documented current limitation where single-cursor flexible placement can't backtrack to fill an earlier gap.
 
 Sample test output:
 
 ```
-# Paste your pytest output here
+================================================= test session starts ==================================================
+platform win32 -- Python 3.11.9, pytest-9.0.3, pluggy-1.6.0
+rootdir: C:\Users\HUAWEI\Desktop\pawpal
+plugins: anyio-4.9.0
+collected 20 items                                                                                                      
+
+tests\test_pawpal.py ....................                                                                         [100%]
+
+================================================== 20 passed in 0.07s ==================================================
 ```
+
+**Confidence Level:** ⭐⭐⭐⭐☆ (4/5) — all 20 tests pass and core logic (recurrence, sorting, conflict detection, budget-fitting) is well covered, including edge cases like late completions and malformed input. Docked one star because scheduling is a greedy, single-pass placement (documented in `test_generate_plan_flexible_task_blocked_by_earlier_longer_flexible_task` as a known limitation, not a bug) and there's no automated end-to-end test of the Streamlit UI itself.
 
 ## 📐 Smarter Scheduling
 

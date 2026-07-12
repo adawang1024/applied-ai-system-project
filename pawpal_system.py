@@ -21,12 +21,14 @@ class Task:
 
     def mark_complete(self) -> Optional["Task"]:
         """Mark this task as completed. If it recurs (daily/weekly), return a
-        fresh instance for the next occurrence; otherwise return None."""
+        fresh instance for the next occurrence anchored to this task's own
+        due_date (or today, if it had none); otherwise return None."""
         self.completion_status = True
+        anchor = self.due_date if self.due_date is not None else date.today()
         if self.frequency == "daily":
-            next_due = date.today() + timedelta(days=1)
+            next_due = anchor + timedelta(days=1)
         elif self.frequency == "weekly":
-            next_due = date.today() + timedelta(weeks=1)
+            next_due = anchor + timedelta(weeks=1)
         else:
             return None
 
@@ -143,7 +145,7 @@ class Scheduler:
 
     def sort_by_time(self, tasks: List[Task]) -> List[Task]:
         """Sort fixed-time tasks chronologically by their fixed_time (HH:MM). Assumes every task passed in has a fixed_time set."""
-        return sorted(tasks, key=lambda t: t.fixed_time)
+        return sorted(tasks, key=lambda t: datetime.strptime(t.fixed_time, "%H:%M"))
 
     def filter_by_time(self, tasks: List[Task]) -> Tuple[List[Task], List[Task]]:
         """Split tasks into those that fit in available_minutes and those that don't."""
@@ -163,12 +165,21 @@ class Scheduler:
     def generate_plan(self, tasks: List[Task]) -> dict:
         """Build a scheduled/skipped plan for the day. Fixed-time tasks are
         anchored chronologically first; flexible tasks fill the gaps around
-        them by priority, so a flexible task can never land on a fixed one."""
+        them by priority, so a flexible task can never land on a fixed one.
+        A fixed task whose window conflicts with an earlier fixed task is
+        skipped rather than silently pushed to a different start time."""
         sorted_tasks = self.sort_tasks(tasks)
         selected, skipped = self.filter_by_time(sorted_tasks)
 
-        fixed_tasks = self.sort_by_time([t for t in selected if t.fixed_time])
+        candidate_fixed = self.sort_by_time([t for t in selected if t.fixed_time])
         flexible_tasks = [t for t in selected if not t.fixed_time]
+
+        fixed_tasks = []
+        for task in candidate_fixed:
+            if any(task.conflicts_with(accepted) for accepted in fixed_tasks):
+                skipped.append(task)
+            else:
+                fixed_tasks.append(task)
 
         plan = []
         current_time = datetime.strptime(self.start_time, "%H:%M")
