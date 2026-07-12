@@ -74,14 +74,14 @@ Sample test output:
 
 ## 📐 Smarter Scheduling
 
-> Fill in once you've implemented scheduling logic.
-
 | Feature | Method(s) | Notes |
 |---------|-----------|-------|
-| Task sorting | | e.g., by priority, duration |
-| Filtering | | e.g., skip tasks if time runs out |
-| Conflict handling | | e.g., overlapping time slots |
-| Recurring tasks | | e.g., daily vs. weekly |
+| Task sorting | `Scheduler.sort_tasks()`, `Scheduler.sort_by_time()` | `sort_tasks()` orders tasks by priority (high → medium → low), then duration as a tiebreaker. `sort_by_time()` orders fixed-time tasks chronologically by `fixed_time` (`"HH:MM"`); it assumes every task passed in already has one set. |
+| Filtering | `Scheduler.filter_by_time()`, `Owner.filter_tasks()` | `filter_by_time()` greedily splits priority-sorted tasks into `selected`/`skipped` based on the day's `available_minutes` budget. `Owner.filter_tasks(completion_status=, pet_name=)` filters tasks across all pets by either or both (e.g., "Mochi's incomplete tasks"). |
+| Conflict handling | `Task.conflicts_with()`, `Scheduler.check_conflicts()` | `conflicts_with()` checks whether two tasks' fixed-time windows overlap. `check_conflicts()` runs that check over every pair of fixed-time tasks before scheduling and returns a human-readable warning string; it never raises — an invalid `fixed_time` format produces a warning instead of crashing the program. |
+| Recurring tasks | `Task.mark_complete()`, `Pet.complete_task()` | `mark_complete()` marks a task done and, for `"daily"`/`"weekly"` frequency, returns a fresh `Task` for the next occurrence with `due_date` set to `date.today() + timedelta(days=1)` or `+ timedelta(weeks=1)`. `Pet.complete_task(task_id)` calls it and automatically appends that next occurrence to the pet's task list. |
+
+`Scheduler.generate_plan()` ties these together with a two-pass approach: fixed-time tasks are anchored to their exact slots in chronological order first (via `sort_by_time()`), then flexible tasks fill the gaps before, between, and after them in priority order (via `sort_tasks()` + `filter_by_time()`) — so a flexible task can never be placed on top of a fixed one.
 
 ## 📸 Demo Walkthrough
 
