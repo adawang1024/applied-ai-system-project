@@ -2,6 +2,33 @@ import streamlit as st
 
 from pawpal_system import Owner, Pet, Task, Scheduler
 
+CATEGORY_EMOJI = {
+    "walk": "🐾",
+    "feeding": "🍽️",
+    "health": "💊",
+    "grooming": "🧼",
+    "enrichment": "🧸",
+}
+DEFAULT_TASK_EMOJI = "📌"
+SPECIES_EMOJI = {"dog": "🐕", "cat": "🐈", "other": "🐾"}
+PRIORITY_INDICATOR = {"high": "🔴 high", "medium": "🟡 medium", "low": "🟢 low"}
+
+
+def task_label(task: Task) -> str:
+    """Task description prefixed with an emoji for its category."""
+    return f"{CATEGORY_EMOJI.get(task.category, DEFAULT_TASK_EMOJI)} {task.description}"
+
+
+def priority_label(priority: str) -> str:
+    """Priority as a color-coded circle indicator (Streamlit tables can't render ANSI colors, so emoji stand in)."""
+    return PRIORITY_INDICATOR.get(priority, f"⚪ {priority}")
+
+
+def status_label(completion_status: bool) -> str:
+    """Completion status as a color-coded emoji indicator."""
+    return "✅ done" if completion_status else "🕓 pending"
+
+
 st.set_page_config(page_title="PawPal+", page_icon="🐾", layout="centered")
 
 st.title("🐾 PawPal+")
@@ -56,7 +83,9 @@ if st.button("Add pet"):
 pets = st.session_state.owner.get_pets()
 if pets:
     st.write("Current pets:")
-    st.table([{"name": p.name, "species": p.species} for p in pets])
+    st.table(
+        [{"name": p.name, "species": f"{SPECIES_EMOJI.get(p.species, '🐾')} {p.species}"} for p in pets]
+    )
 else:
     st.info("No pets yet. Add one above.")
 
@@ -99,20 +128,39 @@ if pets:
 
     all_tasks = st.session_state.owner.get_all_tasks()
     if all_tasks:
-        st.write("Current tasks:")
+        st.write("Current tasks (sorted by priority, then duration):")
+        sorted_tasks = Scheduler().sort_tasks(all_tasks)
         st.table(
             [
                 {
                     "pet": t.pet_name,
-                    "title": t.description,
+                    "title": task_label(t),
                     "duration_minutes": t.time,
-                    "priority": t.priority,
+                    "priority": priority_label(t.priority),
                     "frequency": t.frequency,
                     "fixed_time": t.fixed_time or "-",
+                    "status": status_label(t.completion_status),
                 }
-                for t in all_tasks
+                for t in sorted_tasks
             ]
         )
+
+        incomplete_tasks = [t for t in all_tasks if not t.completion_status]
+        if incomplete_tasks:
+            st.markdown("##### Mark a task complete")
+            task_options = {f"{t.pet_name}: {task_label(t)}": t.id for t in incomplete_tasks}
+            selected_label = st.selectbox("Task", list(task_options.keys()), key="complete_task_select")
+            if st.button("Mark complete"):
+                task_id = task_options[selected_label]
+                task = next(t for t in incomplete_tasks if t.id == task_id)
+                owning_pet = next(p for p in pets if p.name == task.pet_name)
+                next_task = owning_pet.complete_task(task_id)
+                if next_task is not None:
+                    st.success(
+                        f"Marked '{task.description}' complete. Next occurrence added for {next_task.due_date}."
+                    )
+                else:
+                    st.success(f"Marked '{task.description}' complete.")
     else:
         st.info("No tasks yet. Add one above.")
 else:
@@ -130,10 +178,48 @@ if st.button("Generate schedule"):
     scheduler = Scheduler(available_minutes=int(available_minutes), start_time=start_time)
     all_tasks = st.session_state.owner.get_all_tasks()
 
+    st.markdown("#### Conflicts")
     conflict_warnings = scheduler.check_conflicts(all_tasks)
     if conflict_warnings:
-        st.warning(conflict_warnings)
+        # One warning per conflicting pair, not one big block of text, so a
+        # pet owner can immediately see which specific tasks to reschedule.
+        for line in conflict_warnings.split("\n"):
+            st.warning(line)
+    else:
+        st.success("No fixed-time conflicts detected.")
 
     plan = scheduler.generate_plan(all_tasks)
+    scheduled = plan["scheduled"]
+    skipped = plan["skipped"]
+
     st.markdown("#### Plan")
-    st.text(scheduler.explain_plan(plan) or "No tasks scheduled.")
+    if scheduled:
+        st.success(f"Scheduled {len(scheduled)} of {len(all_tasks)} task(s).")
+        st.table(
+            [
+                {
+                    "start": entry["start"],
+                    "end": entry["end"],
+                    "task": task_label(entry["task"]),
+                    "pet": entry["task"].pet_name,
+                    "priority": priority_label(entry["task"].priority),
+                }
+                for entry in scheduled
+            ]
+        )
+    else:
+        st.info("No tasks scheduled.")
+
+    if skipped:
+        st.warning(f"{len(skipped)} task(s) didn't fit or conflicted and were skipped:")
+        st.table(
+            [
+                {
+                    "task": task_label(t),
+                    "pet": t.pet_name,
+                    "priority": priority_label(t.priority),
+                    "duration_minutes": t.time,
+                }
+                for t in skipped
+            ]
+        )
