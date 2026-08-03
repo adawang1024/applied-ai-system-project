@@ -61,6 +61,7 @@ class Pet:
     name: str
     species: str
     age: Optional[int] = None
+    breed: Optional[str] = None
     notes: str = ""
     tasks: List[Task] = field(default_factory=list)
 

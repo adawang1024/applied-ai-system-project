@@ -1,0 +1,46 @@
+graph TD
+    A["👤 Owner / User Input"] -->|Pet profiles, existing tasks| B["🎨 Streamlit UI"]
+
+    B -->|Current state| C["📦 PawPal+ Core<br/>(Owner, Pet, Task, Scheduler)"]
+    C -->|Pet data + tasks| D["🤖 AI Agent<br/>(Claude API)"]
+
+    D -->|RETRIEVAL TIER 1<br/>Local Data| R1["📋 Pet Context<br/>- Species, breed, age<br/>- Current tasks<br/>- Notes"]
+    R1 -->|RETRIEVAL TIER 2<br/>Live Guidelines| R2["🌐 Web Search<br/>(Claude tool)<br/>- Pet care guidelines<br/>- Breed-specific needs<br/>- Vet best practices"]
+
+    R2 -->|With context| E["💭 Agent Reasoning<br/>PLAN + ACT<br/>- Detect missing care<br/>- Suggest frequencies<br/>- Generate recommendations"]
+    E -->|Suggestions| F["📋 AI Recommendations"]
+
+    F -->|CHECK TIER 1<br/>Rules| K1["✓ Rule-Based Checks<br/>- Duplicates<br/>- Time conflicts<br/>- Issues flagged"]
+    K1 -->|CHECK TIER 2<br/>Scoring| K2["🧪 Haiku Validation<br/>- Confidence 0-100%<br/>- Per-item scoring"]
+
+    K2 -->|Confidence ≥ 80%?| L{"Decision"}
+    L -->|Yes| B
+    L -->|No| REFINE["🔄 REFINE<br/>One bounded retry<br/>Re-generate + re-check"]
+
+    REFINE -->|Re-check| K1
+    K1 -->|Still < 80%?| FLAG{"Flag?"}
+    FLAG -->|Yes| M["⚠️ Flagged<br/>Manual review needed"]
+    FLAG -->|No| B
+
+    B -->|✅ Human Review<br/>& Approval| G["👨‍⚖️ Owner Decision"]
+    G -->|Approved| H["➕ Add to Task List"]
+    G -->|Rejected| I["🗑️ Discard"]
+
+    M -->|Manual review| G
+
+    H -->|Updated tasks| C
+    C -->|Generate plan| J["📅 Final Schedule<br/>+ Plan Explanation"]
+    J -->|Display| B
+
+    style A fill:#e1f5ff
+    style B fill:#fff3e0
+    style D fill:#f3e5f5
+    style R1 fill:#bbdefb
+    style R2 fill:#c8e6c9
+    style E fill:#f3e5f5
+    style K1 fill:#ffe0b2
+    style K2 fill:#fce4ec
+    style REFINE fill:#ffccbc
+    style M fill:#ffcccc
+    style G fill:#e8f5e9
+    style J fill:#f1f8e9

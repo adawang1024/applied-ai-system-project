@@ -1,6 +1,7 @@
 import streamlit as st
 
 from pawpal_system import Owner, Pet, Task, Scheduler
+from src.agent import run_agentic_recommendation
 
 CATEGORY_EMOJI = {
     "walk": "🐾",
@@ -165,6 +166,99 @@ if pets:
         st.info("No tasks yet. Add one above.")
 else:
     st.info("Add a pet first before adding tasks.")
+
+st.divider()
+
+st.subheader("🤖 AI Recommendations")
+st.caption("Get AI-generated care suggestions for your pet based on best practices.")
+
+if pets:
+    # Reuse the pet selector from Tasks section
+    pet_names = [p.name for p in pets]
+    ai_pet_name = st.selectbox("Pet (for AI suggestions)", pet_names, key="ai_pet_select")
+    ai_selected_pet = next(p for p in pets if p.name == ai_pet_name)
+
+    if st.button("Generate AI Suggestions", key="generate_ai_button"):
+        with st.spinner("Analyzing pet care needs..."):
+            existing_tasks = ai_selected_pet.get_tasks()
+            result = run_agentic_recommendation(ai_selected_pet, existing_tasks)
+            st.session_state.ai_recommendation_result = result  # Store in session state
+
+    # Display stored results if they exist
+    if "ai_recommendation_result" in st.session_state:
+        result = st.session_state.ai_recommendation_result
+
+        if result.get("errors"):
+            for error in result["errors"]:
+                st.error(f"❌ {error}")
+        else:
+            approved = result.get("approved", [])
+            flagged = result.get("flagged", [])
+
+            # Initialize session state for checkboxes if needed
+            if "ai_suggestions_checked" not in st.session_state:
+                st.session_state.ai_suggestions_checked = {}
+
+            if approved or flagged:
+                st.markdown("#### ✅ Approved Suggestions (High Confidence)")
+                if approved:
+                    st.info(f"{len(approved)} suggestion(s) ready to add:")
+
+                    for i, rec in enumerate(approved):
+                        col1, col2 = st.columns([0.1, 0.9])
+                        with col1:
+                            checked = st.checkbox(
+                                "Add",
+                                value=st.session_state.ai_suggestions_checked.get(f"approved_{i}", True),
+                                key=f"approved_{i}",
+                            )
+                            st.session_state.ai_suggestions_checked[f"approved_{i}"] = checked
+
+                        with col2:
+                            st.markdown(
+                                f"**{rec.get('task')}** ({rec.get('category', 'care')})\n"
+                                f"- Frequency: {rec.get('frequency', 'unknown')}\n"
+                                f"- Priority: {rec.get('priority', 'medium')}\n"
+                                f"- Confidence: {rec.get('confidence', 0)}%\n"
+                                f"- Reasoning: {rec.get('reasoning', 'N/A')}"
+                            )
+
+                if flagged:
+                    st.markdown("#### ⚠️ Flagged Suggestions (Manual Review)")
+                    st.warning(f"{len(flagged)} suggestion(s) need review:")
+
+                    for i, rec in enumerate(flagged):
+                        with st.expander(
+                            f"📌 {rec.get('task')} (Confidence: {rec.get('confidence', 0)}%)"
+                        ):
+                            st.write(f"**Reasoning:** {rec.get('reasoning', 'N/A')}")
+                            if rec.get("issues"):
+                                st.write(f"**Issues:** {', '.join(rec.get('issues', []))}")
+                            if rec.get("validation_issues"):
+                                st.write(
+                                    f"**Validation Issues:** {', '.join(rec.get('validation_issues', []))}"
+                                )
+
+                # Submit button to add approved suggestions
+                if approved and st.button("Add Selected Suggestions", key="submit_ai_suggestions"):
+                    added_count = 0
+                    for i, rec in enumerate(approved):
+                        if st.session_state.ai_suggestions_checked.get(f"approved_{i}", True):
+                            new_task = Task(
+                                description=rec.get("task", ""),
+                                category=rec.get("category", "care"),
+                                time=rec.get("duration", 30),
+                                priority=rec.get("priority", "medium"),
+                                frequency=rec.get("frequency", "one-time"),
+                            )
+                            ai_selected_pet.add_task(new_task)
+                            added_count += 1
+
+                    st.success(f"✅ Added {added_count} suggestion(s) to {ai_selected_pet.name}'s task list!")
+            else:
+                st.info("No recommendations generated. Try again or check your pet's profile.")
+else:
+    st.info("Add a pet first to get AI suggestions.")
 
 st.divider()
 
